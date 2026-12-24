@@ -96,7 +96,7 @@ jobs:
           ANSIBLE_HOST_KEY_CHECKING: "False"
         run: |
           IMAGE_LOWER=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
-          ansible-playbook -i ansible/inventory.ini ansible/playbook.yml \
+          ansible-playbook -i ansible/inventory.yml ansible/playbook.yml \
             --private-key ~/.ssh/id_ed25519 \
             -e "target_host=${{ secrets.SSH_HOST }}" \
             -e "target_user=${{ secrets.SSH_USER }}" \
