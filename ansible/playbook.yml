@@ -4,10 +4,11 @@
   become: yes
 
   tasks:
-    - name: Install Docker
+    - name: Install Docker and Python Docker SDK
       apt:
         name:
           - docker.io
+          - python3-docker
         state: present
         update_cache: yes
 
@@ -18,18 +19,22 @@
         enabled: yes
 
     - name: Log in to GitHub Container Registry
-      command: >
-        echo "{{ github_token }}" | docker login ghcr.io -u "{{ github_actor }}" --password-stdin
+      community.docker.docker_login:
+        registry_url: ghcr.io
+        username: "{{ github_actor }}"
+        password: "{{ github_token }}"
 
     - name: Pull latest Docker image
-      command: docker pull {{ image_name }}:latest
+      community.docker.docker_image:
+        name: "{{ image_name }}:latest"
+        source: pull
+        force_source: yes
 
-    - name: Stop and remove old container if exists
-      shell: docker rm -f url-shortener || true
-
-    - name: Run new Docker container
-      command: >
-        docker run -dit
-        --name url-shortener
-        --restart always
-        {{ image_name }}:latest
+    - name: Run URL Shortener Docker container
+      community.docker.docker_container:
+        name: url-shortener
+        image: "{{ image_name }}:latest"
+        state: started
+        restart_policy: always
+        interactive: yes
+        tty: yes
