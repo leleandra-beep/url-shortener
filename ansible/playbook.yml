@@ -1,0 +1,36 @@
+---
+- name: Deploy URL Shortener Docker Container
+  hosts: app_server
+  become: yes
+
+  tasks:
+    - name: Install Docker
+      apt:
+        name:
+          - docker.io
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker service is running
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Log in to GitHub Container Registry
+      command: >
+        echo "{{ github_token }}" | docker login ghcr.io -u "{{ github_actor }}" --password-stdin
+
+    - name: Pull latest Docker image
+      command: docker pull {{ image_name }}:latest
+
+    - name: Stop and remove old container if exists
+      shell: docker rm -f url-shortener || true
+
+    - name: Run new Docker container
+      command: >
+        docker run -d
+        --name url-shortener
+        --restart always
+        -p 80:8080
+        {{ image_name }}:latest
