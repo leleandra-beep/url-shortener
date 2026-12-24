@@ -68,3 +68,39 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+
+  # ДЖОБА 3: Деплой на сервер через Ansible
+  deploy:
+    needs: build-and-push-docker
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Install Ansible
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ansible
+
+      - name: Run Ansible Playbook
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+        run: |
+          IMAGE_LOWER=$(echo "ghcr.io/${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          ansible-playbook -i ansible/inventory.ini ansible/playbook.yml \
+            --private-key ~/.ssh/id_ed25519 \
+            -e "target_host=${{ secrets.SSH_HOST }}" \
+            -e "target_user=${{ secrets.SSH_USER }}" \
+            -e "target_port=${{ secrets.SSH_PORT }}" \
+            -e "github_token=${{ secrets.GITHUB_TOKEN }}" \
+            -e "github_actor=${{ github.actor }}" \
+            -e "image_name=${IMAGE_LOWER}"
