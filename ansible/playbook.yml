@@ -23,12 +23,12 @@
         registry_url: ghcr.io
         username: "{{ github_actor }}"
         password: "{{ github_token }}"
+      changed_when: false
 
     - name: Pull latest Docker image
       community.docker.docker_image:
         name: "{{ image_name }}:latest"
         source: pull
-        force_source: yes
 
     - name: Run URL Shortener Docker container
       community.docker.docker_container:
