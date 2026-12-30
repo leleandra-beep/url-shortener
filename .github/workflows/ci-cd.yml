@@ -7,7 +7,7 @@ on:
     branches: [ "main", "master" ]
 
 jobs:
-  # ДЖОБА 1: Сборка и тестирование
+  # ДЖОБА 1: Сборка и модульное тестирование
   build-and-test:
     runs-on: ubuntu-latest
     steps:
@@ -31,16 +31,92 @@ jobs:
           path: target/*.jar
           retention-days: 7
 
-  # ДЖОБА 2: Сборка и публикация Docker-образа
-  build-and-push-docker:
+  # ДЖОБА 2: Поиск секретов в репозитории (Secret Scanning)
+  secret-scanning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ДЖОБА 3: Статический анализ исходного кода (SAST - CodeQL)
+  sast-codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  # ДЖОБА 4: Анализ зависимостей на уязвимости (SCA - Trivy)
+  sca-trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner in fs mode
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          vuln-type: 'library'
+          severity: 'CRITICAL,HIGH'
+
+  # ДЖОБА 5: Сквозной E2E-сценарий через CLI-интерфейс
+  e2e-test:
     needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: url-shortener-jar
+          path: target/
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Run E2E CLI Scenario
+        run: |
+          JAR_FILE=$(ls target/*.jar | head -n 1)
+          echo "Запуск E2E-теста для $JAR_FILE"
+          printf "whoami\nshorten https://example.com 5\nlist\nexit\n" | java -Djava.awt.headless=true -jar "$JAR_FILE" | tee e2e_output.log
+          grep -qi "example.com" e2e_output.log
+
+  # ДЖОБА 6: Сборка и публикация Docker-образа
+  build-and-push-docker:
+    needs: [build-and-test, secret-scanning, sast-codeql, sca-trivy, e2e-test]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    
     permissions:
       contents: read
       packages: write
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -69,13 +145,11 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-
-  # ДЖОБА 3: Деплой на сервер через Ansible
+  # ДЖОБА 7: Деплой на сервер через Ansible
   deploy:
     needs: build-and-push-docker
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
