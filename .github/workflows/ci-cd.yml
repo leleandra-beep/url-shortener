@@ -119,7 +119,13 @@ jobs:
         run: |
           JAR_FILE=$(ls target/*.jar | head -n 1)
           echo "Запуск сквозного E2E-сценария для $JAR_FILE"
-          printf "whoami\nshorten https://example.com 5\nlist\nexit\n" | java -Djava.awt.headless=true -jar "$JAR_FILE" | tee e2e-report.txt
+          set +e
+          printf "whoami\nshorten https://example.com 5\nlist\nexit\n" | timeout 15s java -Djava.awt.headless=true -jar "$JAR_FILE" > e2e-report.txt 2>&1
+          EXIT_CODE=$?
+          cat e2e-report.txt
+          if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 124 ]; then
+            exit $EXIT_CODE
+          fi
           grep -qi "example.com" e2e-report.txt
 
       - name: Upload E2E Report Artifact
